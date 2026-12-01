@@ -2,6 +2,7 @@ package com.venice.s2vision
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.accessibilityservice.GestureDescription.GestureResultCallback
 import android.graphics.Path
 import android.view.accessibility.AccessibilityEvent
 import java.util.concurrent.atomic.AtomicBoolean
