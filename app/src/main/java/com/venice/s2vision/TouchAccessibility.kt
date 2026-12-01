@@ -72,4 +72,57 @@ class TouchAccessibility : AccessibilityService() {
     private fun push() {
         val p = Path().apply { moveTo(fx, fy) }
         val s = GestureDescription.StrokeDescription(p, 0, DUR, true)
-        val
+        val g = GestureDescription.Builder().addStroke(s).build()
+        busy.set(true)
+        dispatchGesture(g, object : GestureDescription.GestureResultCallback() {
+            override fun onCompleted(d: GestureDescription?) {
+                stroke = s
+                busy.set(false)
+                pump()
+            }
+
+            override fun onCancelled(d: GestureDescription?) {
+                busy.set(false)
+                stroke = null
+                down = false
+            }
+        }, null)
+    }
+
+    private fun pump() {
+        if (!hasPend || !down) return
+        if (!busy.compareAndSet(false, true)) return
+        val s = stroke
+        if (s == null) {
+            busy.set(false)
+            return
+        }
+
+        val tx = pendX
+        val ty = pendY
+        hasPend = false
+
+        val p = Path().apply {
+            moveTo(fx, fy)
+            lineTo(tx, ty)
+        }
+        val next = s.continueStroke(p, 0, DUR, true)
+        val g = GestureDescription.Builder().addStroke(next).build()
+
+        dispatchGesture(g, object : GestureDescription.GestureResultCallback() {
+            override fun onCompleted(d: GestureDescription?) {
+                fx = tx
+                fy = ty
+                stroke = next
+                busy.set(false)
+                pump()
+            }
+
+            override fun onCancelled(d: GestureDescription?) {
+                busy.set(false)
+                stroke = null
+                down = false
+            }
+        }, null)
+    }
+}
