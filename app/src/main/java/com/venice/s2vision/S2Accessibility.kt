@@ -1,6 +1,7 @@
 package com.venice.s2vision
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
 import android.content.Context
 import android.content.Intent
@@ -9,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 
 class S2Accessibility : AccessibilityService() {
 
@@ -18,11 +20,18 @@ class S2Accessibility : AccessibilityService() {
         private val main = Handler(Looper.getMainLooper())
 
         fun enabled(ctx: Context): Boolean {
+            if (inst != null) return true
+
+            val am = ctx.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+            val listed = am?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                ?.any { it.resolveInfo?.serviceInfo?.packageName == ctx.packageName }
+            if (listed == true) return true
+
             val flat = Settings.Secure.getString(
                 ctx.contentResolver,
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
             ) ?: return false
-            return flat.contains("${ctx.packageName}/${S2Accessibility::class.java.name}")
+            return flat.split(':').any { it.substringBefore('/') == ctx.packageName }
         }
 
         fun tap(x: Float, y: Float) {
