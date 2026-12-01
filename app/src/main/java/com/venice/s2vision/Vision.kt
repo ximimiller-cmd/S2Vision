@@ -17,6 +17,7 @@ object Vision {
 
     data class Box(val l: Float, val t: Float, val r: Float, val b: Float) {
         val cx get() = (l + r) * 0.5f
+        val cy get() = (t + b) * 0.5f
         val w get() = r - l
         val h get() = b - t
     }
