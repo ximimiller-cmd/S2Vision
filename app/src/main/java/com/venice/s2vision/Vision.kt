@@ -21,7 +21,6 @@ object Vision {
         val h get() = b - t
     }
 
-    // красный контур врага
     private val RED_LO1 = Scalar(0.0, 110.0, 70.0)
     private val RED_HI1 = Scalar(10.0, 255.0, 255.0)
     private val RED_LO2 = Scalar(168.0, 110.0, 70.0)
@@ -59,7 +58,10 @@ object Vision {
             Imgproc.morphologyEx(mask, mask, Imgproc.MORPH_OPEN, k3)
 
             val contours = ArrayList<MatOfPoint>()
-            Imgproc.findContours(mask, contours, Mat(), Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
+            Imgproc.findContours(
+                mask, contours, Mat(),
+                Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE
+            )
 
             val k = screenW.toFloat() / sw
             val minH = sh * 0.05f
@@ -91,7 +93,10 @@ object Vision {
         for (b in input.sortedByDescending { it.w * it.h }) {
             var ok = true
             for (o in out) {
-                if (iou(b, o) > 0.35f) { ok = false; break }
+                if (iou(b, o) > 0.35f) {
+                    ok = false
+                    break
+                }
             }
             if (ok) out.add(b)
         }
