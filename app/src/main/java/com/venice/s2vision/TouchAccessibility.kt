@@ -74,7 +74,7 @@ class TouchAccessibility : AccessibilityService() {
         val s = GestureDescription.StrokeDescription(p, 0, DUR, true)
         val g = GestureDescription.Builder().addStroke(s).build()
         busy.set(true)
-        dispatchGesture(g, object : GestureDescription.GestureResultCallback() {
+        dispatchGesture(g, object : GestureResultCallback() {
             override fun onCompleted(d: GestureDescription?) {
                 stroke = s
                 busy.set(false)
@@ -109,7 +109,7 @@ class TouchAccessibility : AccessibilityService() {
         val next = s.continueStroke(p, 0, DUR, true)
         val g = GestureDescription.Builder().addStroke(next).build()
 
-        dispatchGesture(g, object : GestureDescription.GestureResultCallback() {
+        dispatchGesture(g, object : GestureResultCallback() {
             override fun onCompleted(d: GestureDescription?) {
                 fx = tx
                 fy = ty
