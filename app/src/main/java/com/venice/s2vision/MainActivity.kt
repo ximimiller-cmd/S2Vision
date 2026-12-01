@@ -1,5 +1,7 @@
 package com.venice.s2vision
 
+import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -10,38 +12,23 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : Activity() {
+
+    private companion object {
+        const val RC_OVERLAY = 10
+        const val RC_PROJ = 11
+        const val RC_NOTIF = 12
+    }
 
     private lateinit var status: TextView
 
-    private val overlayReq = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { refresh() }
-
-    private val notifReq = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { }
-
-    private val projReq = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { res ->
-        if (res.resultCode == RESULT_OK && res.data != null) {
-            val i = Intent(this, OverlayService::class.java).apply {
-                putExtra(OverlayService.EXTRA_RESULT_CODE, res.resultCode)
-                putExtra(OverlayService.EXTRA_DATA, res.data)
-            }
-            ContextCompat.startForegroundService(this, i)
-            status.text = "Оверлей запущен. Открой игру."
-        }
-    }
-
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
-        if (Build.VERSION.SDK_INT >= 33) notifReq.launch("android.permission.POST_NOTIFICATIONS")
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), RC_NOTIF)
+        }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -70,19 +57,28 @@ class MainActivity : AppCompatActivity() {
         root.addView(status)
 
         root.addView(btn("1 · Разрешить оверлей") {
-            overlayReq.launch(Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")
-            ))
+            startActivityForResult(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")
+                ),
+                RC_OVERLAY
+            )
         })
         root.addView(btn("2 · Включить Accessibility") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            startActivityForResult(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), RC_OVERLAY)
         })
         root.addView(btn("3 · СТАРТ", accent = true) {
-            if (!Settings.canDrawOverlays(this)) { status.text = "Сначала выдай оверлей."; return@btn }
-            if (TouchAccessibility.instance == null) { status.text = "Включи Accessibility."; return@btn }
+            if (!Settings.canDrawOverlays(this)) {
+                status.text = "Сначала выдай оверлей."
+                return@btn
+            }
+            if (TouchAccessibility.instance == null) {
+                status.text = "Включи Accessibility."
+                return@btn
+            }
             val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            projReq.launch(mgr.createScreenCaptureIntent())
+            startActivityForResult(mgr.createScreenCaptureIntent(), RC_PROJ)
         })
         root.addView(btn("СТОП") {
             stopService(Intent(this, OverlayService::class.java))
@@ -92,13 +88,25 @@ class MainActivity : AppCompatActivity() {
         setContentView(root)
     }
 
-    override fun onResume() { super.onResume(); refresh() }
-
-    private fun refresh() {
+    override fun onResume() {
+        super.onResume()
+        if (!::status.isInitialized) return
         status.text = when {
             !Settings.canDrawOverlays(this) -> "Оверлей: нет"
             TouchAccessibility.instance == null -> "Accessibility: нет"
             else -> "Готово к запуску."
+        }
+    }
+
+    override fun onActivityResult(req: Int, res: Int, data: Intent?) {
+        super.onActivityResult(req, res, data)
+        if (req == RC_PROJ && res == RESULT_OK && data != null) {
+            val i = Intent(this, OverlayService::class.java).apply {
+                putExtra(OverlayService.EXTRA_RESULT_CODE, res)
+                putExtra(OverlayService.EXTRA_DATA, data)
+            }
+            startForegroundService(i)
+            status.text = "Оверлей запущен. Открой игру."
         }
     }
 
