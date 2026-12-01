@@ -7,10 +7,6 @@ import android.graphics.Path
 import android.view.accessibility.AccessibilityEvent
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * Непрерывный stroke: палец опускается и НЕ отпускается, пока идёт наведение.
- * Каждый следующий шаг — continueStroke от последнего stroke.
- */
 class TouchAccessibility : AccessibilityService() {
 
     companion object {
@@ -28,7 +24,9 @@ class TouchAccessibility : AccessibilityService() {
     private var pendY = 0f
     private var hasPend = false
 
-    override fun onServiceConnected() { instance = this }
+    override fun onServiceConnected() {
+        instance = this
+    }
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
 
@@ -43,18 +41,26 @@ class TouchAccessibility : AccessibilityService() {
 
     fun moveTo(x: Float, y: Float) {
         if (!down) {
-            fx = x; fy = y; down = true
+            fx = x
+            fy = y
+            down = true
             push()
             return
         }
-        pendX = x; pendY = y; hasPend = true
+        pendX = x
+        pendY = y
+        hasPend = true
         pump()
     }
 
     fun release() {
         if (!down) return
         hasPend = false
-        val s = stroke ?: run { down = false; return }
+        val s = stroke
+        if (s == null) {
+            down = false
+            return
+        }
         val p = Path().apply { moveTo(fx, fy) }
         stroke = null
         down = false
@@ -75,6 +81,7 @@ class TouchAccessibility : AccessibilityService() {
                 busy.set(false)
                 pump()
             }
+
             override fun onCancelled(d: GestureDescription?) {
                 busy.set(false)
                 stroke = null
@@ -87,7 +94,10 @@ class TouchAccessibility : AccessibilityService() {
         if (!hasPend || !down) return
         if (!busy.compareAndSet(false, true)) return
         val s = stroke
-        if (s == null) { busy.set(false); return }
+        if (s == null) {
+            busy.set(false)
+            return
+        }
 
         val tx = pendX
         val ty = pendY
@@ -102,11 +112,13 @@ class TouchAccessibility : AccessibilityService() {
 
         dispatchGesture(g, object : GestureResultCallback() {
             override fun onCompleted(d: GestureDescription?) {
-                fx = tx; fy = ty
+                fx = tx
+                fy = ty
                 stroke = next
                 busy.set(false)
                 pump()
             }
+
             override fun onCancelled(d: GestureDescription?) {
                 busy.set(false)
                 stroke = null
