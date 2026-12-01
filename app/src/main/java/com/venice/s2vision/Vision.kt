@@ -25,7 +25,7 @@ object Vision {
     @Synchronized
     fun detect(bmp: Bitmap, minArea: Double, hMin: Int, hMax: Int, sMin: Int, vMin: Int): List<Box> {
         Utils.bitmapToMat(bmp, rgba)
-        Imgproc.cvtColor(rgba, hsv, Imgproc.COLOR_RGBA2HSV)
+        Imgproc.cvtColor(rgba, hsv, Imgproc.COLOR_RGB2HSV)
         Core.inRange(
             hsv,
             Scalar(hMin.toDouble(), sMin.toDouble(), vMin.toDouble()),
