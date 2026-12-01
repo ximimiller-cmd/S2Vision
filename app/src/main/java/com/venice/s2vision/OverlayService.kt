@@ -11,7 +11,6 @@ import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RectF
@@ -33,7 +32,6 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
-import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.sqrt
@@ -57,7 +55,6 @@ class OverlayService : Service() {
     private var sh = 0
 
     private val main = Handler(Looper.getMainLooper())
-    private val worker = Executors.newSingleThreadExecutor()
 
     private var projection: MediaProjection? = null
     private var display: android.hardware.display.VirtualDisplay? = null
@@ -74,6 +71,10 @@ class OverlayService : Service() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         prefs = getSharedPreferences("cfg", MODE_PRIVATE)
         refreshMetrics()
+
+        val loaded = runCatching { org.opencv.android.OpenCVLoader.initLocal() }.getOrDefault(false)
+        if (!loaded) runCatching { org.opencv.android.OpenCVLoader.initDebug() }
+
         addEsp()
         addLogo()
     }
@@ -89,7 +90,7 @@ class OverlayService : Service() {
 
     private fun foreground() {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CH) == null) {
+        if (nm.getNotificationChannel(CH) == null) {
             nm.createNotificationChannel(
                 NotificationChannel(CH, "S2Vision", NotificationManager.IMPORTANCE_MIN)
             )
@@ -106,8 +107,6 @@ class OverlayService : Service() {
             startForeground(1, n)
         }
     }
-
-    // ---------- окна ----------
 
     private fun addEsp() {
         val v = EspView(this)
@@ -150,11 +149,14 @@ class OverlayService : Service() {
         v.setOnTouchListener { _, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX = e.rawX; downY = e.rawY
-                    startX = lp.x; startY = lp.y
+                    downX = e.rawX
+                    downY = e.rawY
+                    startX = lp.x
+                    startY = lp.y
                     moved = false
                     true
                 }
+
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX
                     val dy = e.rawY - downY
@@ -166,10 +168,12 @@ class OverlayService : Service() {
                     }
                     true
                 }
+
                 MotionEvent.ACTION_UP -> {
                     if (!moved) toggleMenu()
                     true
                 }
+
                 else -> false
             }
         }
@@ -179,8 +183,10 @@ class OverlayService : Service() {
     }
 
     private fun toggleMenu() {
-        if (menu != null) { closeMenu(); return }
-
+        if (menu != null) {
+            closeMenu()
+            return
+        }
         val root = buildMenu()
         val lp = WindowManager.LayoutParams(
             dp(272), WindowManager.LayoutParams.WRAP_CONTENT,
@@ -199,8 +205,6 @@ class OverlayService : Service() {
         menu = null
     }
 
-    // ---------- меню ----------
-
     private fun buildMenu(): View {
         val c = Config.load(prefs)
         val box = LinearLayout(this).apply {
@@ -213,16 +217,17 @@ class OverlayService : Service() {
             }
         }
 
-        val title = TextView(this).apply {
+        box.addView(TextView(this).apply {
             text = "S2Vision"
             textSize = 17f
             setTextColor(0xFF4DFF9E.toInt())
             setPadding(0, 0, 0, dp(10))
-        }
-        box.addView(title)
+        })
 
         box.addView(sw("ESP", c.esp) { c.esp = it; save(c) })
-        box.addView(slider("Дистанция ESP", c.espDist, 0, 1) { c.espDist = it == 1; save(c) })
+        box.addView(
+            slider("Дистанция ESP", if (c.espDist) 1 else 0, 0, 1) { c.espDist = it == 1; save(c) }
+        )
         box.addView(slider("FOV круг", c.espFov, 0, 400) { c.espFov = it; save(c) })
 
         box.addView(spacer())
@@ -236,7 +241,7 @@ class OverlayService : Service() {
 
         box.addView(sw("Triggerbot", c.trigger) { c.trigger = it; save(c) })
 
-        val close = TextView(this).apply {
+        box.addView(TextView(this).apply {
             text = "ЗАКРЫТЬ"
             textSize = 13f
             gravity = Gravity.CENTER
@@ -244,8 +249,7 @@ class OverlayService : Service() {
             setBackgroundColor(0xFF4DFF9E.toInt())
             setPadding(0, dp(11), 0, dp(11))
             setOnClickListener { closeMenu() }
-        }
-        box.addView(close)
+        })
 
         return box
     }
@@ -290,7 +294,9 @@ class OverlayService : Service() {
                     head.text = "$label: $v"
                     onChange(v)
                 }
+
                 override fun onStartTrackingTouch(s: SeekBar?) {}
+
                 override fun onStopTrackingTouch(s: SeekBar?) {}
             })
         })
@@ -298,8 +304,6 @@ class OverlayService : Service() {
     }
 
     private fun save(c: Config) = c.save(prefs)
-
-    // ---------- захват ----------
 
     private fun refreshMetrics() {
         val m = resources.displayMetrics
@@ -310,17 +314,17 @@ class OverlayService : Service() {
     override fun onConfigurationChanged(nc: Configuration) {
         super.onConfigurationChanged(nc)
         refreshMetrics()
-        if (projection != null) {
-            main.postDelayed({ recreateDisplay() }, 400)
-        }
+        if (projection != null) main.postDelayed({ runCatching { createDisplay() } }, 400)
     }
 
     private fun startProjection(rc: Int, data: Intent) {
         val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val mp = try { mgr.getMediaProjection(rc, data) } catch (t: Throwable) { null } ?: return
+        val mp = runCatching { mgr.getMediaProjection(rc, data) }.getOrNull() ?: return
         projection = mp
         mp.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() { stopSelf() }
+            override fun onStop() {
+                stopSelf()
+            }
         }, main)
         createDisplay()
     }
@@ -348,12 +352,12 @@ class OverlayService : Service() {
         )
     }
 
-    private fun recreateDisplay() {
-        runCatching { createDisplay() }
-    }
-
     private fun onFrame(rd: ImageReader) {
-        val img: Image = try { rd.acquireLatestImage() } catch (t: Throwable) { return } ?: return
+        val img: Image = try {
+            rd.acquireLatestImage()
+        } catch (t: Throwable) {
+            return
+        }
         try {
             val c = Config.load(prefs)
             val now = System.currentTimeMillis()
@@ -366,7 +370,7 @@ class OverlayService : Service() {
 
             main.post { onDetect(res) }
         } catch (t: Throwable) {
-            // кадр битый — пропускаем
+            // битый кадр — пропускаем
         } finally {
             img.close()
         }
@@ -377,8 +381,7 @@ class OverlayService : Service() {
         val buf = p.buffer
         val w = img.width
         val h = img.height
-        val ps = p.pixelStride
-        val rowPx = p.rowStride / ps
+        val rowPx = p.rowStride / p.pixelStride
 
         val padded = Bitmap.createBitmap(rowPx, h, Bitmap.Config.ARGB_8888)
         padded.copyPixelsFromBuffer(buf)
@@ -388,8 +391,6 @@ class OverlayService : Service() {
         padded.recycle()
         return out
     }
-
-    // ---------- логика ----------
 
     private fun onDetect(found: List<Vision.Box>) {
         val c = Config.load(prefs)
@@ -402,10 +403,7 @@ class OverlayService : Service() {
         }
         boxes = merged
 
-        esp?.setData(
-            if (c.esp) merged.map { it.first } else emptyList(),
-            c, sw, sh
-        )
+        esp?.setData(if (c.esp) merged.map { it.first } else emptyList(), c, sw, sh)
 
         if (c.aim) aimTick(c, merged.map { it.first }) else TouchAccessibility.instance?.release()
     }
@@ -421,13 +419,20 @@ class OverlayService : Service() {
             if (b.h < sh * 0.05f) continue
             val d = hypot(b.cx - cx, b.cy - cy)
             if (d > c.aimFov) continue
-            if (d < bestD) { bestD = d; best = b }
+            if (d < bestD) {
+                bestD = d
+                best = b
+            }
         }
 
-        if (best == null) { ts.release(); return }
+        val target = best
+        if (target == null) {
+            ts.release()
+            return
+        }
 
-        val ty = best.t + best.h * (if (c.aimBody) 0.34f else 0.12f)
-        val dx = best.cx - cx
+        val ty = target.t + target.h * (if (c.aimBody) 0.34f else 0.12f)
+        val dx = target.cx - cx
         val dy = ty - cy
         val dist = sqrt(dx * dx + dy * dy)
         if (dist < c.aimDeadzone) return
@@ -443,8 +448,6 @@ class OverlayService : Service() {
         ts.moveTo(cx + sx, cy + sy)
     }
 
-    // ---------- жизненный цикл ----------
-
     override fun onDestroy() {
         super.onDestroy()
         TouchAccessibility.instance?.release()
@@ -453,7 +456,6 @@ class OverlayService : Service() {
         runCatching { display?.release() }
         runCatching { projection?.stop() }
         runCatching { imgThread?.quitSafely() }
-        worker.shutdown()
         closeMenu()
         logo?.let { runCatching { wm.removeView(it) } }
         esp?.let { runCatching { wm.removeView(it) } }
@@ -463,8 +465,6 @@ class OverlayService : Service() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 }
-
-// ===================== конфиг =====================
 
 class Config(
     var esp: Boolean,
@@ -509,9 +509,8 @@ class Config(
     }
 }
 
-// ===================== логотип =====================
-
 class LogoView(c: Context) : View(c) {
+
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(2.5f)
@@ -534,8 +533,6 @@ class LogoView(c: Context) : View(c) {
     private fun dp(v: Float) = v * resources.displayMetrics.density
 }
 
-// ===================== ESP =====================
-
 class EspView(c: Context) : View(c) {
 
     private var list: List<Vision.Box> = emptyList()
@@ -551,7 +548,7 @@ class EspView(c: Context) : View(c) {
     private val fovP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(1.2f)
-        color = 0x66FFFFFF
+        color = 0x66FFFFFF.toInt()
     }
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = dp(10f)
@@ -561,7 +558,10 @@ class EspView(c: Context) : View(c) {
     private val rect = RectF()
 
     fun setData(b: List<Vision.Box>, c: Config, w: Int, h: Int) {
-        list = b; cfg = c; scrW = w; scrH = h
+        list = b
+        cfg = c
+        scrW = w
+        scrH = h
         postInvalidateOnAnimation()
     }
 
@@ -578,7 +578,7 @@ class EspView(c: Context) : View(c) {
             canvas.drawRoundRect(rect, dp(3f), dp(3f), boxP)
 
             if (c.espDist) {
-                val d = (1400f / (b.h.coerceAtLeast(1f))).coerceIn(1f, 120f)
+                val d = (1400f / b.h.coerceAtLeast(1f)).coerceIn(1f, 120f)
                 canvas.drawText("${d.toInt()}m", b.l, b.t - dp(4f), txt)
             }
         }
