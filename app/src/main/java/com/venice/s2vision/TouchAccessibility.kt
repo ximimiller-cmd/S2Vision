@@ -10,7 +10,7 @@ class TouchAccessibility : AccessibilityService() {
 
     companion object {
         @Volatile var instance: TouchAccessibility? = null
-        private const val DUR = 12L
+        private const val DUR = 18L
     }
 
     private var fx = 0f
@@ -65,6 +65,15 @@ class TouchAccessibility : AccessibilityService() {
         down = false
         val g = GestureDescription.Builder()
             .addStroke(s.continueStroke(p, 0, DUR, false))
+            .build()
+        dispatchGesture(g, null, null)
+    }
+
+    /** Отдельный палец, не мешает удержанию аима. */
+    fun tap(x: Float, y: Float) {
+        val p = Path().apply { moveTo(x, y) }
+        val g = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(p, 0, 40))
             .build()
         dispatchGesture(g, null, null)
     }
