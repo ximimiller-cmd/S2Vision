@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.S2Vision" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">#0B0E13</item>
+        <item name="android:statusBarColor">#00000000</item>
+    </style>
+</resources>
