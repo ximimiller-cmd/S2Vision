@@ -17,3 +17,4 @@ jobs:
         with:
           name: S2Vision-apk
           path: app/build/outputs/apk/debug/*.apk
+

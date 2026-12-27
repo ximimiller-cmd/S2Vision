@@ -96,15 +96,14 @@ class MainActivity : Activity() {
         runCatching { startActivity(i) }.onFailure { note("Нет экрана разрешений оверлея") }
     }
 
-    private fun openAccessibility() {
-        val direct = Intent(Settings.ACTION_ACCESSIBILITY_DETAILS_SETTINGS)
-            .setData(Uri.parse("package:$packageName"))
-        runCatching { startActivity(direct) }.onFailure {
-            runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                .onFailure { note("Нет экрана спец. возможностей") }
-        }
-    }
 
+    private fun openAccessibility() {
+    runCatching {
+        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    }.onFailure {
+        note("Нет экрана спец. возможностей")
+    }
+    }
     private fun start() {
         if (!Settings.canDrawOverlays(this)) {
             note("Сначала разреши оверлей")
